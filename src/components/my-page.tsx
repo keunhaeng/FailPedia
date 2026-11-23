@@ -4,6 +4,7 @@ import { useState } from "react"
 import Link from "next/link"
 import { EyeOff, Pin } from "lucide-react"
 
+import { MyAnalysis } from "@/components/my-analysis"
 import { NicknameDialog } from "@/components/nickname-dialog"
 import {
   CategoryBadge,
@@ -15,7 +16,7 @@ import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { formatDate } from "@/lib/format"
 import { useAppStore } from "@/lib/store"
-import type { Comment, Post } from "@/lib/types"
+import { CATEGORIES, type Category, type Comment, type Post } from "@/lib/types"
 
 type Feedback = { post: Post; comment: Comment; isPinned: boolean }
 
@@ -33,6 +34,11 @@ const REVIEW_FILTERS = [
   },
 ] as const
 type ReviewFilter = (typeof REVIEW_FILTERS)[number]["value"]
+type CategoryFilter = Category | "all"
+
+// 처음에는 5개만 보여 주고, 더보기를 누를 때마다 10개씩 늘린다.
+const INITIAL_VISIBLE = 5
+const PAGE_SIZE = 10
 
 function EmptyMessage({ children }: { children: React.ReactNode }) {
   return (
@@ -129,12 +135,33 @@ function FeedbackList({ items, empty }: { items: Feedback[]; empty: string }) {
 export function MyPage() {
   const { posts, user, loading, openComposer, setAuthOpen } = useAppStore()
   const [reviewFilter, setReviewFilter] = useState<ReviewFilter>("all")
+  const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>("all")
+  const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE)
 
   const myPosts = posts.filter((post) => post.isMine)
   const activeFilter = REVIEW_FILTERS.find(
     (filter) => filter.value === reviewFilter
   )
-  const visiblePosts = myPosts.filter((post) => activeFilter?.matches(post))
+  const inCategory = (post: Post) =>
+    categoryFilter === "all" || post.category === categoryFilter
+  const categoryPosts = myPosts.filter(inCategory)
+  const visiblePosts = categoryPosts.filter((post) => activeFilter?.matches(post))
+  const shownPosts = visiblePosts.slice(0, visibleCount)
+  // 필터를 바꾸면 처음 개수로 돌아간다.
+  const changeReviewFilter = (value: ReviewFilter) => {
+    setReviewFilter(value)
+    setVisibleCount(INITIAL_VISIBLE)
+  }
+  const changeCategoryFilter = (value: CategoryFilter) => {
+    setCategoryFilter(value)
+    setVisibleCount(INITIAL_VISIBLE)
+  }
+  const categoryTabs = [
+    { value: "all" as const, label: "전체" },
+    ...CATEGORIES.filter((category) =>
+      myPosts.some((post) => post.category === category)
+    ).map((category) => ({ value: category, label: category })),
+  ]
   const myFeedback = posts.flatMap((post) =>
     post.comments
       .filter((comment) => comment.isMine)
@@ -215,38 +242,88 @@ export function MyPage() {
         <TabsContent value="notes" className="space-y-4">
           {myPosts.length > 0 ? (
             <>
+              {/* 1단계: 카테고리. 각 건수는 복기 상태와 상관없는 전체 글 수다. */}
               <div
                 role="group"
-                aria-label="복기 상태 필터"
+                aria-label="카테고리 필터"
                 className="flex flex-wrap gap-2"
               >
-                {REVIEW_FILTERS.map(({ value, label, matches }) => (
+                {categoryTabs.map(({ value, label }) => (
                   <Button
                     key={value}
                     type="button"
-                    variant={reviewFilter === value ? "default" : "outline"}
-                    size="sm"
-                    aria-pressed={reviewFilter === value}
-                    onClick={() => setReviewFilter(value)}
+                    variant={categoryFilter === value ? "default" : "outline"}
+                    aria-pressed={categoryFilter === value}
+                    onClick={() => changeCategoryFilter(value)}
                   >
                     {label}
                     <span className="tabular-nums">
-                      {myPosts.filter(matches).length}
+                      {
+                        myPosts.filter(
+                          (post) => value === "all" || post.category === value
+                        ).length
+                      }
                     </span>
                   </Button>
                 ))}
               </div>
-              {visiblePosts.length > 0 ? (
-                <ul className="space-y-3">
-                  {visiblePosts.map((post) => (
-                    <ReviewNote key={post.id} post={post} />
+
+              {/* 2단계: 고른 카테고리 안에서 복기 상태. 라벨과 버튼을 한 덩어리로 묶어 서로 연결돼 보이게 한다. */}
+              <div className="flex w-fit max-w-full flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-muted p-1 pl-3">
+                <span className="text-sm font-medium">
+                  {categoryFilter === "all" ? "전체" : categoryFilter} 글의
+                  복기 상태
+                </span>
+                <div
+                  role="group"
+                  aria-label="복기 상태 필터"
+                  className="inline-flex gap-1"
+                >
+                  {REVIEW_FILTERS.map(({ value, label, matches }) => (
+                    <button
+                      key={value}
+                      type="button"
+                      aria-pressed={reviewFilter === value}
+                      onClick={() => changeReviewFilter(value)}
+                      className={`rounded-md px-3 py-1 text-sm transition-colors ${
+                        reviewFilter === value
+                          ? "bg-background font-medium text-foreground shadow-sm"
+                          : "text-muted-foreground hover:bg-background/60 hover:text-foreground"
+                      }`}
+                    >
+                      {label}
+                      <span className="ml-1.5 tabular-nums">
+                        {categoryPosts.filter(matches).length}
+                      </span>
+                    </button>
                   ))}
-                </ul>
+                </div>
+              </div>
+              {visiblePosts.length > 0 ? (
+                <>
+                  <ul className="space-y-3">
+                    {shownPosts.map((post) => (
+                      <ReviewNote key={post.id} post={post} />
+                    ))}
+                  </ul>
+                  {visiblePosts.length > shownPosts.length && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="w-full"
+                      onClick={() => setVisibleCount((count) => count + PAGE_SIZE)}
+                    >
+                      더보기
+                      <span className="tabular-nums text-muted-foreground">
+                        {shownPosts.length}/{visiblePosts.length}
+                      </span>
+                    </Button>
+                  )}
+                </>
               ) : (
-                <EmptyMessage>
-                  {activeFilter?.label} 상태인 글이 없어요.
-                </EmptyMessage>
+                <EmptyMessage>조건에 맞는 글이 없어요.</EmptyMessage>
               )}
+              <MyAnalysis posts={myPosts} />
             </>
           ) : (
             <EmptyMessage>
