@@ -6,6 +6,7 @@ import { useParams } from "next/navigation"
 import { ArrowLeft, CheckCircle2, Pin, PinOff, RotateCcw } from "lucide-react"
 import { toast } from "sonner"
 
+import { SimilarPosts } from "@/components/similar-posts"
 import { PostOwnerActions } from "@/components/post-owner-actions"
 import {
   AdoptedBadge,
@@ -169,9 +170,17 @@ function CommentSection({ post }: { post: Post }) {
 
 function RetroBlock({ title, body }: { title: string; body: string }) {
   return (
-    <div className="space-y-1.5">
-      <h2 className="text-sm font-medium text-muted-foreground">{title}</h2>
-      <p className="leading-relaxed whitespace-pre-wrap">{body}</p>
+    <div className="space-y-2">
+      <h2 className="flex items-center gap-2 text-base font-bold text-foreground">
+        <span
+          aria-hidden="true"
+          className="h-4 w-1 rounded-full bg-[var(--signature-peach)]"
+        />
+        {title}
+      </h2>
+      <p className="leading-relaxed whitespace-pre-wrap text-foreground/85">
+        {body}
+      </p>
     </div>
   )
 }
@@ -282,6 +291,8 @@ export function PostDetail() {
 
       <Separator />
       <CommentSection post={post} />
+
+      <SimilarPosts postId={post.id} />
     </div>
   )
 }

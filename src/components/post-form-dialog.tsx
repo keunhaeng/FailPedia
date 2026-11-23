@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation"
 import { X } from "lucide-react"
 import { toast } from "sonner"
 
+import { ActionSuggest } from "@/components/action-suggest"
+import { MemoAssist, type OrganizedDraft } from "@/components/memo-assist"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -80,6 +82,7 @@ type PostFormDialogProps = {
   description: string
   submitLabel: string
   initialDraft: Draft
+  showAssist?: boolean
   onSave: (input: NewPostInput) => Promise<boolean>
   onSaved: () => void
 }
@@ -91,6 +94,7 @@ function PostFormDialog({
   description,
   submitLabel,
   initialDraft,
+  showAssist = false,
   onSave,
   onSaved,
 }: PostFormDialogProps) {
@@ -107,6 +111,19 @@ function PostFormDialog({
   const situation = draft.situation.trim()
   const mistake = draft.mistake.trim()
   const selfAction = draft.selfAction.trim()
+
+  // AI가 채우지 못한 빈 항목은 사용자가 이미 쓴 내용을 지우지 않는다.
+  const applyOrganized = (result: OrganizedDraft) => {
+    setDraft((prev) => ({
+      ...prev,
+      category: result.category || prev.category,
+      title: result.title || prev.title,
+      situation: result.situation || prev.situation,
+      mistake: result.mistake || prev.mistake,
+      selfAction: result.selfAction || prev.selfAction,
+      tags: result.tags.length > 0 ? result.tags.slice(0, MAX_TAGS) : prev.tags,
+    }))
+  }
 
   const commitTagInput = () => {
     update({ tags: mergeTag(draft.tags, draft.tagInput), tagInput: "" })
@@ -158,6 +175,8 @@ function PostFormDialog({
         </DialogHeader>
 
         <form onSubmit={handleSubmit} noValidate className="space-y-5">
+          {showAssist && <MemoAssist onOrganized={applyOrganized} />}
+
           <div className="space-y-2">
             <Label htmlFor="post-category">카테고리</Label>
             <Select
@@ -265,6 +284,14 @@ function PostFormDialog({
                 message="다시 돌아간다면 어떻게 할지 입력해 주세요."
               />
             )}
+            {showAssist && (
+              <ActionSuggest
+                situation={draft.situation}
+                mistake={draft.mistake}
+                selfAction={draft.selfAction}
+                onPick={(text) => update({ selfAction: text })}
+              />
+            )}
           </div>
 
           <div className="space-y-2">
@@ -352,6 +379,7 @@ export function CreatePostDialog() {
       description="어떤 일이 있었고, 다시 돌아간다면 어떻게 할지 차례로 적어 보세요."
       submitLabel="기록 올리기"
       initialDraft={EMPTY_DRAFT}
+      showAssist
       onSave={addPost}
       onSaved={() => {
         setComposerOpen(false)

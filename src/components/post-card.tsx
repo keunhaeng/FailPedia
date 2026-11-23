@@ -4,7 +4,6 @@ import Link from "next/link"
 import { MessageCircle, Pin } from "lucide-react"
 
 import {
-  AdoptedBadge,
   AuthorAvatar,
   CategoryBadge,
   HelpfulButton,
@@ -28,7 +27,6 @@ export function PostCard({ post }: { post: Post }) {
       <CardHeader className="gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <CategoryBadge category={post.category} />
-          {pinned && <AdoptedBadge />}
           <time
             dateTime={post.createdAt}
             className="ml-auto text-xs text-muted-foreground"
@@ -46,15 +44,21 @@ export function PostCard({ post }: { post: Post }) {
         </CardTitle>
       </CardHeader>
 
-      <CardContent className="space-y-3">
-        <p className="line-clamp-2 leading-relaxed text-muted-foreground">
-          {post.situation}
-        </p>
-        {pinned && (
-          <p className="flex gap-2 rounded-md bg-signature-cream px-3 py-2 text-foreground">
-            <Pin className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-            <span className="line-clamp-2">{pinned.body}</span>
+      <CardContent className="space-y-4">
+        <div className="space-y-1">
+          <p className="text-xs font-bold text-foreground">상황</p>
+          <p className="line-clamp-2 leading-relaxed text-muted-foreground">
+            {post.situation}
           </p>
+        </div>
+        {pinned && (
+          <div className="space-y-1 rounded-md bg-signature-cream px-3 py-2.5">
+            <p className="flex items-center gap-1.5 text-xs font-bold text-foreground">
+              <Pin className="size-3.5 shrink-0" aria-hidden="true" />
+              채택된 피드백
+            </p>
+            <p className="line-clamp-2 text-foreground">{pinned.body}</p>
+          </div>
         )}
       </CardContent>
 
