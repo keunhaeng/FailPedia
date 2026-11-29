@@ -36,6 +36,21 @@ const REVIEW_FILTERS = [
 type ReviewFilter = (typeof REVIEW_FILTERS)[number]["value"]
 type CategoryFilter = Category | "all"
 
+const FEEDBACK_FILTERS = [
+  { value: "all", label: "전체", matches: () => true },
+  {
+    value: "pinned",
+    label: "채택됨",
+    matches: (item: Feedback) => item.isPinned,
+  },
+  {
+    value: "unpinned",
+    label: "미채택됨",
+    matches: (item: Feedback) => !item.isPinned,
+  },
+] as const
+type FeedbackFilter = (typeof FEEDBACK_FILTERS)[number]["value"]
+
 // 처음에는 5개만 보여 주고, 더보기를 누를 때마다 10개씩 늘린다.
 const INITIAL_VISIBLE = 5
 const PAGE_SIZE = 10
@@ -44,6 +59,43 @@ function EmptyMessage({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex flex-col items-center gap-3 rounded-md border border-dashed px-6 py-14 text-center text-sm text-muted-foreground">
       {children}
+    </div>
+  )
+}
+
+// 라벨과 버튼을 한 덩어리로 묶은 작은 필터. 오답노트의 복기 상태와 내 피드백에서 함께 쓴다.
+function SegmentedFilter<T extends string>({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string
+  options: readonly { value: T; label: string; count: number }[]
+  value: T
+  onChange: (value: T) => void
+}) {
+  return (
+    <div className="flex w-fit max-w-full flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-muted p-1 pl-3">
+      <span className="text-sm font-medium">{label}</span>
+      <div role="group" aria-label={label} className="inline-flex gap-1">
+        {options.map((option) => (
+          <button
+            key={option.value}
+            type="button"
+            aria-pressed={value === option.value}
+            onClick={() => onChange(option.value)}
+            className={`rounded-md px-3 py-1 text-sm transition-colors ${
+              value === option.value
+                ? "bg-background font-medium text-foreground shadow-sm"
+                : "text-muted-foreground hover:bg-background/60 hover:text-foreground"
+            }`}
+          >
+            {option.label}
+            <span className="ml-1.5 tabular-nums">{option.count}</span>
+          </button>
+        ))}
+      </div>
     </div>
   )
 }
@@ -137,6 +189,7 @@ export function MyPage() {
   const [reviewFilter, setReviewFilter] = useState<ReviewFilter>("all")
   const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>("all")
   const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE)
+  const [feedbackFilter, setFeedbackFilter] = useState<FeedbackFilter>("all")
 
   const myPosts = posts.filter((post) => post.isMine)
   const activeFilter = REVIEW_FILTERS.find(
@@ -172,6 +225,12 @@ export function MyPage() {
       }))
   )
   const pinnedFeedback = myFeedback.filter((item) => item.isPinned)
+  const activeFeedbackFilter = FEEDBACK_FILTERS.find(
+    (filter) => filter.value === feedbackFilter
+  )
+  const visibleFeedback = myFeedback.filter((item) =>
+    activeFeedbackFilter?.matches(item)
+  )
 
   const stats = [
     { label: "내 회고", value: myPosts.length },
@@ -236,7 +295,6 @@ export function MyPage() {
         <TabsList variant="line" className="h-11">
           <TabsTrigger value="notes">오답노트</TabsTrigger>
           <TabsTrigger value="feedback">내 피드백</TabsTrigger>
-          <TabsTrigger value="pinned">채택된 피드백</TabsTrigger>
         </TabsList>
 
         <TabsContent value="notes" className="space-y-4">
@@ -269,36 +327,16 @@ export function MyPage() {
               </div>
 
               {/* 2단계: 고른 카테고리 안에서 복기 상태. 라벨과 버튼을 한 덩어리로 묶어 서로 연결돼 보이게 한다. */}
-              <div className="flex w-fit max-w-full flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-muted p-1 pl-3">
-                <span className="text-sm font-medium">
-                  {categoryFilter === "all" ? "전체" : categoryFilter} 글의
-                  복기 상태
-                </span>
-                <div
-                  role="group"
-                  aria-label="복기 상태 필터"
-                  className="inline-flex gap-1"
-                >
-                  {REVIEW_FILTERS.map(({ value, label, matches }) => (
-                    <button
-                      key={value}
-                      type="button"
-                      aria-pressed={reviewFilter === value}
-                      onClick={() => changeReviewFilter(value)}
-                      className={`rounded-md px-3 py-1 text-sm transition-colors ${
-                        reviewFilter === value
-                          ? "bg-background font-medium text-foreground shadow-sm"
-                          : "text-muted-foreground hover:bg-background/60 hover:text-foreground"
-                      }`}
-                    >
-                      {label}
-                      <span className="ml-1.5 tabular-nums">
-                        {categoryPosts.filter(matches).length}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </div>
+              <SegmentedFilter
+                label={`${categoryFilter === "all" ? "전체" : categoryFilter} 글의 복기 상태`}
+                options={REVIEW_FILTERS.map(({ value, label, matches }) => ({
+                  value,
+                  label,
+                  count: categoryPosts.filter(matches).length,
+                }))}
+                value={reviewFilter}
+                onChange={changeReviewFilter}
+              />
               {visiblePosts.length > 0 ? (
                 <>
                   <ul className="space-y-3">
@@ -339,16 +377,28 @@ export function MyPage() {
             </EmptyMessage>
           )}
         </TabsContent>
-        <TabsContent value="feedback">
+        <TabsContent value="feedback" className="space-y-4">
+          {myFeedback.length > 0 && (
+            <SegmentedFilter
+              label="내 피드백"
+              options={FEEDBACK_FILTERS.map(({ value, label, matches }) => ({
+                value,
+                label,
+                count: myFeedback.filter(matches).length,
+              }))}
+              value={feedbackFilter}
+              onChange={setFeedbackFilter}
+            />
+          )}
           <FeedbackList
-            items={myFeedback}
-            empty="아직 작성한 피드백이 없어요."
-          />
-        </TabsContent>
-        <TabsContent value="pinned">
-          <FeedbackList
-            items={pinnedFeedback}
-            empty="아직 채택된 피드백이 없어요."
+            items={visibleFeedback}
+            empty={
+              feedbackFilter === "pinned"
+                ? "아직 채택된 피드백이 없어요."
+                : feedbackFilter === "unpinned"
+                  ? "채택되지 않은 피드백이 없어요."
+                  : "아직 작성한 피드백이 없어요."
+            }
           />
         </TabsContent>
       </Tabs>
