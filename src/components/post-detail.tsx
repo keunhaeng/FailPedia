@@ -3,9 +3,10 @@
 import { useId, useState, type FormEvent } from "react"
 import Link from "next/link"
 import { useParams } from "next/navigation"
-import { ArrowLeft, CheckCircle2, Pin, PinOff, RotateCcw } from "lucide-react"
+import { CheckCircle2, Pin, PinOff, RotateCcw } from "lucide-react"
 import { toast } from "sonner"
 
+import { BackButton } from "@/components/back-button"
 import { SimilarPosts } from "@/components/similar-posts"
 import { PostOwnerActions } from "@/components/post-owner-actions"
 import {
@@ -223,12 +224,7 @@ export function PostDetail() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
-      <Button asChild variant="ghost" size="sm" className="-ml-2">
-        <Link href="/">
-          <ArrowLeft aria-hidden="true" />
-          피드
-        </Link>
-      </Button>
+      <BackButton pathname={`/posts/${post.id}`} />
 
       <article className="space-y-6">
         <header className="space-y-3">

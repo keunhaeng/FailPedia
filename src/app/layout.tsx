@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Inter, Noto_Sans_KR } from "next/font/google";
 import { AuthDialog } from "@/components/auth-dialog";
+import { NavigationTracker } from "@/components/back-button";
 import { CreatePostDialog } from "@/components/post-form-dialog";
 import { SiteHeader } from "@/components/site-header";
 import { Toaster } from "@/components/ui/sonner";
@@ -30,6 +31,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     >
       <body className="min-h-full flex flex-col break-keep wrap-break-word">
         <AppProvider>
+          <NavigationTracker />
           <SiteHeader />
           <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8">
             {children}
