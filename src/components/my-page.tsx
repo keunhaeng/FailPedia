@@ -11,6 +11,7 @@ import {
   ReviewStatusBadge,
   TagLink,
 } from "@/components/post-parts"
+import { SegmentedFilter } from "@/components/segmented-filter"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -59,43 +60,6 @@ function EmptyMessage({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex flex-col items-center gap-3 rounded-md border border-dashed px-6 py-14 text-center text-sm text-muted-foreground">
       {children}
-    </div>
-  )
-}
-
-// 라벨과 버튼을 한 덩어리로 묶은 작은 필터. 오답노트의 복기 상태와 내 피드백에서 함께 쓴다.
-function SegmentedFilter<T extends string>({
-  label,
-  options,
-  value,
-  onChange,
-}: {
-  label: string
-  options: readonly { value: T; label: string; count: number }[]
-  value: T
-  onChange: (value: T) => void
-}) {
-  return (
-    <div className="flex w-fit max-w-full flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-muted p-1 pl-3">
-      <span className="text-sm font-medium">{label}</span>
-      <div role="group" aria-label={label} className="inline-flex gap-1">
-        {options.map((option) => (
-          <button
-            key={option.value}
-            type="button"
-            aria-pressed={value === option.value}
-            onClick={() => onChange(option.value)}
-            className={`rounded-md px-3 py-1 text-sm transition-colors ${
-              value === option.value
-                ? "bg-background font-medium text-foreground shadow-sm"
-                : "text-muted-foreground hover:bg-background/60 hover:text-foreground"
-            }`}
-          >
-            {option.label}
-            <span className="ml-1.5 tabular-nums">{option.count}</span>
-          </button>
-        ))}
-      </div>
     </div>
   )
 }

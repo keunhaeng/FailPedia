@@ -10,7 +10,8 @@ import {
 const MODEL = process.env.OPENAI_ANALYSIS_MODEL ?? "gpt-4.1"
 
 const MIN_POSTS = 5
-const MAX_POSTS = 40
+// 화면에서는 고른 글을 모두 보낸다. 이 값은 비정상적으로 큰 요청만 막는 안전장치다.
+const MAX_POSTS = 500
 
 // 토큰 절감: 상황 항목은 보내지 않고, 항목별 길이를 제한한다.
 // (측정: 상황을 빼도 정확도는 같고 입력 토큰이 약 16% 줄었다.)
@@ -59,9 +60,13 @@ export async function POST(request: Request) {
   if (input.length < MIN_POSTS) {
     return fail(`글이 ${MIN_POSTS}개 이상 쌓이면 분석할 수 있어요.`, 400)
   }
+  // 일부만 몰래 잘라 분석하지 않고, 너무 많으면 거절한다.
+  if (input.length > MAX_POSTS) {
+    return fail(`한 번에 ${MAX_POSTS}개까지 분석할 수 있어요.`, 400)
+  }
 
   // 번호(1부터)로만 글을 가리켜서 긴 id를 프롬프트에 넣지 않는다.
-  const posts = input.slice(0, MAX_POSTS)
+  const posts = input
   const lines = posts.map((post, index) =>
     [
       index + 1,
@@ -76,7 +81,8 @@ export async function POST(request: Request) {
   const result = await askJson(SYSTEM_PROMPT, lines.join("\n"), SCHEMA, {
     model: MODEL,
     temperature: 0,
-    maxTokens: 800,
+    // 글이 많으면 묶음의 번호 목록도 길어지므로, 글 수에 맞춰 응답 한도를 늘린다.
+    maxTokens: Math.min(800 + posts.length * 10, 6000),
   })
   if (!result || !Array.isArray(result.groups)) {
     return fail(GENERIC_ERROR, 502)

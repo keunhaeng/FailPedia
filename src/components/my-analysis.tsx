@@ -6,6 +6,7 @@ import { ChevronRight, Loader2, PieChart, Sparkles } from "lucide-react"
 import { toast } from "sonner"
 
 import { CategoryBadge } from "@/components/post-parts"
+import { SegmentedFilter } from "@/components/segmented-filter"
 import { Button } from "@/components/ui/button"
 import { CATEGORIES, type Post } from "@/lib/types"
 import { formatDate } from "@/lib/format"
@@ -13,8 +14,25 @@ import { useAppStore } from "@/lib/store"
 import { getSupabase } from "@/lib/supabase"
 
 const MIN_POSTS = 5
-const MAX_POSTS = 40
 const PROMPT_VERSION = "v2"
+
+// 어떤 글을 분석할지 고른다. 복기 완료 글만 따로 보는 선택지는 두지 않는다.
+const SCOPES = [
+  { value: "all", label: "전체", matches: () => true },
+  {
+    value: "reviewing",
+    label: "복기 중",
+    matches: (post: Post) => !post.isReviewed,
+  },
+] as const
+type Scope = (typeof SCOPES)[number]["value"]
+
+// 범위마다 결과를 따로 저장해서, 필터를 바꿔도 앞서 본 결과가 남아 있게 한다.
+// 전체는 예전 키를 그대로 써서 이미 저장된 결과를 이어 쓴다.
+function storageKeyFor(userId: string, scope: Scope) {
+  const base = `failpedia:analysis:${userId}`
+  return scope === "all" ? base : `${base}:${scope}`
+}
 
 type Group = { name: string; when: string; ids: number[] }
 type Analysis = { groups: Group[]; summary: string; analyzed: number }
@@ -47,7 +65,13 @@ const CATEGORY_COLORS: Record<(typeof CATEGORIES)[number], string> = {
   기타: "var(--surface-strong)",
 }
 
-function CategoryDistribution({ posts }: { posts: Post[] }) {
+function CategoryDistribution({
+  posts,
+  caption,
+}: {
+  posts: Post[]
+  caption: string
+}) {
   const counts = CATEGORIES.map((category) => ({
     category,
     count: posts.filter((post) => post.category === category).length,
@@ -112,7 +136,7 @@ function CategoryDistribution({ posts }: { posts: Post[] }) {
             textAnchor="middle"
             className="fill-muted-foreground text-[7px]"
           >
-            전체 글
+            {caption}
           </text>
         </svg>
         <ul className="w-full space-y-2 text-sm">
@@ -205,14 +229,20 @@ function GroupCard({
 
 export function MyAnalysis({ posts }: { posts: Post[] }) {
   const { user } = useAppStore()
-  const storageKey = `failpedia:analysis:${user?.id ?? ""}`
-  const [saved, setSaved] = useState<Saved | null>(() => readSaved(storageKey))
+  const userId = user?.id ?? ""
+  const [scope, setScope] = useState<Scope>("all")
+  const [saved, setSaved] = useState<Record<Scope, Saved | null>>(() => ({
+    all: readSaved(storageKeyFor(userId, "all")),
+    reviewing: readSaved(storageKeyFor(userId, "reviewing")),
+  }))
   const [pending, setPending] = useState(false)
 
-  // 최근 글 위주로, 상한까지만 분석한다.
-  const recent = [...posts]
+  const scopeInfo = SCOPES.find((item) => item.value === scope) ?? SCOPES[0]
+  const storageKey = storageKeyFor(userId, scope)
+  // 고른 범위의 글을 모두 분석한다. 번호가 매번 같도록 최신순으로 정렬한다.
+  const recent = posts
+    .filter(scopeInfo.matches)
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-    .slice(0, MAX_POSTS)
   const payload = recent.map((post) => ({
     title: post.title,
     mistake: post.mistake,
@@ -220,9 +250,12 @@ export function MyAnalysis({ posts }: { posts: Post[] }) {
   }))
   // 프롬프트가 바뀌면 이전 저장 결과를 쓰지 않도록 버전을 해시에 넣는다.
   const hash = hashOf(PROMPT_VERSION + JSON.stringify(payload))
-  const result = saved?.hash === hash ? saved.result : null
+  const current = saved[scope]
+  const result = current?.hash === hash ? current.result : null
 
   const analyze = async () => {
+    // 분석 중에 필터를 바꿔도 결과는 요청한 범위에 저장한다.
+    const requested = scope
     setPending(true)
     try {
       const { data } = await getSupabase().auth.getSession()
@@ -240,7 +273,7 @@ export function MyAnalysis({ posts }: { posts: Post[] }) {
         return
       }
       const next = { hash, result: body as Analysis }
-      setSaved(next)
+      setSaved((prev) => ({ ...prev, [requested]: next }))
       try {
         window.localStorage.setItem(storageKey, JSON.stringify(next))
       } catch {
@@ -267,20 +300,35 @@ export function MyAnalysis({ posts }: { posts: Post[] }) {
         </p>
       </div>
 
-      {posts.length < MIN_POSTS ? (
+      <SegmentedFilter
+        label="분석할 글"
+        options={SCOPES.map(({ value, label, matches }) => ({
+          value,
+          label,
+          count: posts.filter(matches).length,
+        }))}
+        value={scope}
+        onChange={setScope}
+      />
+
+      {recent.length < MIN_POSTS ? (
         <div className="rounded-md border border-dashed bg-background/70 px-5 py-8 text-center text-sm text-muted-foreground">
-          글이 {MIN_POSTS}개 이상 쌓이면 분석할 수 있어요.
+          {scope === "all" ? "글이" : "복기 중인 글이"} {MIN_POSTS}개 이상
+          쌓이면 분석할 수 있어요.
           <br />
           지금은{" "}
           <span className="font-medium text-foreground tabular-nums">
-            {posts.length}/{MIN_POSTS}
+            {recent.length}/{MIN_POSTS}
           </span>
           개예요.
         </div>
       ) : (
         <>
           <div className="rounded-md bg-background p-5">
-            <CategoryDistribution posts={posts} />
+            <CategoryDistribution
+              posts={recent}
+              caption={scope === "all" ? "전체 글" : "복기 중"}
+            />
           </div>
 
           <div className="space-y-4">
@@ -307,7 +355,9 @@ export function MyAnalysis({ posts }: { posts: Post[] }) {
 
             {!result && !pending && (
               <p className="text-sm text-muted-foreground">
-                버튼을 누르면 AI가 내 글 전체를 읽고 같은 유형끼리 묶어 줘요.
+                버튼을 누르면 AI가{" "}
+                {scope === "all" ? "내 글 전체를" : "복기 중인 글을 모두"} 읽고
+                같은 유형끼리 묶어 줘요.
               </p>
             )}
 
@@ -343,7 +393,8 @@ export function MyAnalysis({ posts }: { posts: Post[] }) {
 
                 <p className="text-xs text-muted-foreground">
                   AI 분석이라 틀릴 수 있어요. 묶음 아래 글을 눌러 직접
-                  확인해 보세요. 최근 글 {result.analyzed}개를 분석했어요.
+                  확인해 보세요. {scope === "all" ? "" : "복기 중인 "}글{" "}
+                  {result.analyzed}개를 분석했어요.
                 </p>
               </>
             )}
