@@ -14,7 +14,7 @@ import { useAppStore } from "@/lib/store"
 import { getSupabase } from "@/lib/supabase"
 
 const MIN_POSTS = 5
-const PROMPT_VERSION = "v2"
+const PROMPT_VERSION = "v6"
 
 // 어떤 글을 분석할지 고른다. 복기 완료 글만 따로 보는 선택지는 두지 않는다.
 const SCOPES = [
@@ -35,7 +35,7 @@ function storageKeyFor(userId: string, scope: Scope) {
 }
 
 type Group = { name: string; when: string; ids: number[] }
-type Analysis = { groups: Group[]; summary: string; analyzed: number }
+type Analysis = { groups: Group[]; insights: string[]; analyzed: number }
 type Saved = { hash: string; result: Analysis }
 
 // 같은 글로는 AI를 다시 부르지 않도록, 글 내용의 해시와 함께 결과를 브라우저에 저장한다.
@@ -363,13 +363,18 @@ export function MyAnalysis({ posts }: { posts: Post[] }) {
 
             {result && (
               <>
-                {result.summary && (
-                  <div className="space-y-1 rounded-md bg-signature-cream p-5">
-                    <p className="text-xs font-bold">AI 한 줄 진단</p>
-                    <p className="leading-relaxed">
-                      {/* 이름은 AI에 보내지 않고, 화면에서 닉네임으로 바꾼다. */}
-                      {result.summary.replaceAll("{이름}", user?.nickname ?? "회원")}
+                {result.insights?.length > 0 && (
+                  <div className="space-y-2 rounded-md bg-signature-cream p-5">
+                    <p className="text-xs font-bold">AI 진단</p>
+                    {/* 이름은 AI에 보내지 않고, 화면에서 닉네임으로 붙인다. */}
+                    <p className="font-medium">
+                      {user?.nickname ?? "회원"}님은 이런 경향이 있어요
                     </p>
+                    <ul className="list-disc space-y-1.5 pl-5 leading-relaxed marker:text-signature-peach">
+                      {result.insights.map((line) => (
+                        <li key={line}>{line}</li>
+                      ))}
+                    </ul>
                   </div>
                 )}
 
