@@ -17,6 +17,8 @@ import { useAppStore } from "@/lib/store"
 import { getSupabase, isSupabaseConfigured } from "@/lib/supabase"
 
 const MIN_PASSWORD_LENGTH = 6
+const DEMO_EMAIL = "demo@naver.com"
+const DEMO_PASSWORD = "123456"
 
 type Mode = "signIn" | "signUp"
 
@@ -54,6 +56,12 @@ export function AuthDialog() {
 
   const switchMode = () => {
     setMode(isSignUp ? "signIn" : "signUp")
+    setError("")
+  }
+
+  const fillDemoAccount = () => {
+    setEmail(DEMO_EMAIL)
+    setPassword(DEMO_PASSWORD)
     setError("")
   }
 
@@ -175,14 +183,28 @@ export function AuthDialog() {
           <Button type="submit" className="w-full" disabled={pending}>
             {isSignUp ? "가입하기" : "로그인"}
           </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            className="w-full"
-            onClick={switchMode}
-          >
-            {isSignUp ? "이미 계정이 있어요" : "처음이신가요? 회원가입"}
-          </Button>
+          <div className="flex gap-2">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="flex-1 text-xs"
+              onClick={switchMode}
+            >
+              {isSignUp ? "이미 계정이 있어요" : "처음이신가요? 회원가입"}
+            </Button>
+            {!isSignUp && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="flex-1 text-xs"
+                onClick={fillDemoAccount}
+              >
+                데모용 계정 입력하기
+              </Button>
+            )}
+          </div>
         </form>
       </DialogContent>
     </Dialog>
